@@ -1,0 +1,40 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net11.0-windows10.0.19041.0</TargetFramework>
+    <OutputType>WinExe</OutputType>
+    <UseMaui>true</UseMaui>
+    <MauiVersion>11.0.10</MauiVersion>
+    <SingleProject>true</SingleProject>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>true</SelfContained>
+    <WindowsPackageType>None</WindowsPackageType>
+    <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
+    <SupportedOSPlatformVersion>10.0.17763.0</SupportedOSPlatformVersion>
+    <TargetPlatformMinVersion>10.0.17763.0</TargetPlatformMinVersion>
+    <ApplicationId>com.example.mauiwindowstrimrepro</ApplicationId>
+    <ApplicationTitle>MauiWindowsTrimRepro</ApplicationTitle>
+    <SkipValidateMauiImplicitPackageReferences>true</SkipValidateMauiImplicitPackageReferences>
+    <PublishReadyToRun>false</PublishReadyToRun>
+    <PublishSingleFile>false</PublishSingleFile>
+  </PropertyGroup>
+
+  <!-- Trim=true is the only trigger of the bug; every other property is a leg's variation. -->
+  <PropertyGroup Condition="'$(Trim)' == 'true'">
+    <PublishTrimmed>true</PublishTrimmed>
+    <TrimMode>full</TrimMode>
+    <DefineConstants>$(DefineConstants);REPRO_TRIM</DefineConstants>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Legacy)' == 'true'">
+    <UseWindowsCollectionView2Handler>false</UseWindowsCollectionView2Handler>
+    <DefineConstants>$(DefineConstants);REPRO_LEGACY</DefineConstants>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Workaround)' == 'true'">
+    <DefineConstants>$(DefineConstants);REPRO_WORKAROUND</DefineConstants>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Maui.Controls" Version="11.0.10" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,123 @@
+using System.Reflection;
+using System.Text;
+using Microsoft.Maui.Controls;
+
+namespace MauiWindowsTrimRepro;
+
+// Each view's ItemTemplate counts how often it is invoked. WinUI invokes it only after it has read the
+// template context's properties, so a count of zero means the item was never realized.
+public class ProbePage : ContentPage
+{
+	static readonly string[] Items = ["one", "two", "three"];
+
+	static int carouselItems;
+	static int collectionItems;
+	static int groupedItems;
+
+	public ProbePage()
+	{
+		var groups = new List<Group> { new("A", Items), new("B", Items) };
+
+		Content = new Grid
+		{
+			RowDefinitions =
+			{
+				new RowDefinition(140),
+				new RowDefinition(140),
+				new RowDefinition(220),
+			},
+			Children =
+			{
+				Place(new CarouselView { ItemsSource = Items, ItemTemplate = CreateTemplate(() => carouselItems++) }, 0),
+				Place(new CollectionView { ItemsSource = Items, ItemTemplate = CreateTemplate(() => collectionItems++) }, 1),
+				Place(new CollectionView
+				{
+					IsGrouped = true,
+					ItemsSource = groups,
+					ItemTemplate = CreateTemplate(() => groupedItems++),
+					GroupHeaderTemplate = new DataTemplate(() => new Label { Text = "group" }),
+				}, 2),
+			},
+		};
+
+		Loaded += async (_, _) =>
+		{
+			await Task.Delay(TimeSpan.FromSeconds(10));
+			WriteResultsAndExit();
+		};
+	}
+
+	static View Place(View view, int row)
+	{
+		Grid.SetRow(view, row);
+		return view;
+	}
+
+	static DataTemplate CreateTemplate(Action onRealized) => new(() =>
+	{
+		onRealized();
+		return new Label();
+	});
+
+	static void WriteResultsAndExit()
+	{
+		var resultsPath = Environment.GetEnvironmentVariable("REPRO_RESULTS")
+			?? Path.Combine(AppContext.BaseDirectory, "results.json");
+
+		var json = new StringBuilder()
+			.AppendLine("{")
+			.AppendLine("  \"ran\": true,")
+			.AppendLine($"  \"config\": \"{Configuration}\",")
+			.AppendLine($"  \"collectionView2Switch\": \"{ReadCollectionView2Switch()}\",")
+			.AppendLine($"  \"carousel\": {carouselItems},")
+			.AppendLine($"  \"collection\": {collectionItems},")
+			.AppendLine($"  \"grouped\": {groupedItems},")
+			.AppendLine($"  \"itemTemplateContextProperties\": {ToJsonArray(ReadPropertyNames("ItemTemplateContext"))},")
+			.AppendLine($"  \"groupTemplateContextProperties\": {ToJsonArray(ReadPropertyNames("GroupTemplateContext"))}")
+			.AppendLine("}")
+			.ToString();
+
+		File.WriteAllText(resultsPath, json);
+		Environment.Exit(0);
+	}
+
+	static string Configuration =>
+#if REPRO_TRIM
+		"trim=full"
+#else
+		"trim=none"
+#endif
+#if REPRO_LEGACY
+		+ ";legacy=true"
+#else
+		+ ";legacy=false"
+#endif
+#if REPRO_WORKAROUND
+		+ ";workaround=true";
+#else
+		+ ";workaround=false";
+#endif
+
+	static string ReadCollectionView2Switch()
+		=> AppContext.TryGetSwitch("Microsoft.Maui.RuntimeFeature.IsWindowsCollectionView2HandlerEnabled", out var enabled)
+			? enabled.ToString()
+			: "unset";
+
+	// The name is assembled at run time so ILLink cannot see which type is read and root its properties;
+	// reflecting over typeof(...) would hide the bug.
+	static string[] ReadPropertyNames(string typeName)
+	{
+		var fullName = string.Join(".", new[] { "Microsoft", "Maui", "Controls", "Platform", typeName }) + ", Microsoft.Maui.Controls";
+		var type = Type.GetType(fullName);
+		if (type is null)
+		{
+			return ["<type removed>"];
+		}
+
+		return type.GetProperties(BindingFlags.Public | BindingFlags.Instance).Select(static p => p.Name).Order().ToArray();
+	}
+
+	static string ToJsonArray(string[] values) => "[" + string.Join(", ", values.Select(static v => $"\"{v}\"")) + "]";
+
+	record Group(string Name, string[] Items) : List<string>(Items);
+}
