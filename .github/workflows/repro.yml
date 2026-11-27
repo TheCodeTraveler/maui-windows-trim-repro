@@ -1,0 +1,82 @@
+name: Repro
+
+# Green only when every bug leg shows the bug and every control and fix leg is clean.
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  leg:
+    name: ${{ matrix.leg }}
+    runs-on: windows-2025
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { leg: control,     trim: 'false', legacy: 'false', workaround: 'false' }
+          - { leg: bug-default, trim: 'true',  legacy: 'false', workaround: 'false' }
+          - { leg: bug-legacy,  trim: 'true',  legacy: 'true',  workaround: 'false' }
+          - { leg: fix-default, trim: 'true',  legacy: 'false', workaround: 'true' }
+          - { leg: fix-legacy,  trim: 'true',  legacy: 'true',  workaround: 'true' }
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install .NET SDK from global.json
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      - name: Install .NET MAUI workload
+        run: dotnet workload install maui
+
+      - name: Build and publish the app (${{ matrix.leg }})
+        shell: pwsh
+        run: >
+          dotnet publish MauiWindowsTrimRepro.csproj -c Release
+          -p:Trim=${{ matrix.trim }} -p:Legacy=${{ matrix.legacy }} -p:Workaround=${{ matrix.workaround }}
+          -o artifacts/publish/${{ matrix.leg }}
+
+      - name: Run the app (${{ matrix.leg }})
+        shell: pwsh
+        run: |
+          $results = Join-Path $env:GITHUB_WORKSPACE 'artifacts/results/${{ matrix.leg }}.json'
+          New-Item -ItemType Directory -Force (Split-Path $results) | Out-Null
+          $env:REPRO_RESULTS = $results
+          $app = Start-Process -FilePath 'artifacts/publish/${{ matrix.leg }}/MauiWindowsTrimRepro.exe' -PassThru
+          if (-not $app.WaitForExit(120000)) {
+              Stop-Process -Id $app.Id -Force
+              Write-Host '::error::The app did not exit within 120 seconds.'
+              exit 1
+          }
+          Write-Host "App exit code: $($app.ExitCode)"
+
+      - name: Assert the leg shows what it must (${{ matrix.leg }})
+        shell: pwsh
+        run: ./scripts/assert-results.ps1 -Leg '${{ matrix.leg }}' -Results 'artifacts/results/${{ matrix.leg }}.json'
+
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: results-${{ matrix.leg }}
+          path: artifacts/results/
+          if-no-files-found: warn
+
+  summary:
+    name: All legs as expected
+    needs: leg
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Assert every leg passed
+        run: |
+          if [ "${{ needs.leg.result }}" != "success" ]; then
+            echo "::error::At least one leg was not as expected (${{ needs.leg.result }})."
+            exit 1
+          fi
+          echo "Every bug leg showed the bug; every control and fix leg was clean." >> "$GITHUB_STEP_SUMMARY"

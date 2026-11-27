@@ -1,0 +1,51 @@
+# maui-windows-trim-repro
+
+With `PublishTrimmed` on Windows, ILLink removes the property getters of MAUI's `ItemTemplateContext` and `GroupTemplateContext`, which WinUI reads by reflection (`{Binding}`). `CarouselView` and the legacy `CollectionView` then never realize a templated item, with no build warning.
+
+CI: (run link added after the first run)
+Upstream issue: (to be filed)
+
+## Reproduce
+
+On Windows x64 with the SDK in `global.json` (11.0.100) and `dotnet workload install maui`:
+
+```powershell
+dotnet publish MauiWindowsTrimRepro.csproj -c Release -p:Trim=true -p:Legacy=true -o artifacts/publish
+$env:REPRO_RESULTS = "$PWD/results.json"
+Start-Process artifacts/publish/MauiWindowsTrimRepro.exe -Wait
+Get-Content results.json
+```
+
+Observed: `"carousel": 0`, `"collection": 0`, and `itemTemplateContextProperties` lists only `Item`.
+Expected (and what `-p:Trim=false` gives): items realized, all 7 properties kept.
+
+## Versions
+
+`Microsoft.Maui.Controls` 11.0.10, .NET SDK 11.0.100, `net11.0-windows10.0.19041.0`, unpackaged, self-contained, `win-x64`, `TrimMode=full`, Windows Server 2025 runner. The defect is unchanged on maui `main`.
+
+## Legs
+
+The app shows a `CarouselView`, a `CollectionView` and a grouped `CollectionView`, each with a code-only `ItemTemplate` that counts its invocations. After 10 s it writes `results.json` and exits. `scripts/assert-results.ps1` checks the file against the leg; a missing file or `"ran": false` fails the leg.
+
+| Leg | Build | Must show |
+|---|---|---|
+| `control` | no trimming | items realized, 7 + 3 properties kept |
+| `bug-default` | `TrimMode=full`, default handlers | carousel 0 (bug); `CollectionView` realized, because CollectionView2 (the default) binds without reflection |
+| `bug-legacy` | `TrimMode=full`, `UseWindowsCollectionView2Handler=false` | carousel 0 and collection 0 (bug) |
+| `fix-default`, `fix-legacy` | as the bug legs, plus `Workaround.cs` | items realized, all properties kept |
+
+CarouselView always uses the legacy handler on Windows, so it fails in the default MAUI 11 configuration. The workflow is green only when both bug legs show the bug and the control and fix legs are clean; each leg's job summary table lists expected against observed. `TrimMode=partial` is not tested.
+
+## Root cause
+
+- `ItemsViewStyles.xaml` binds `ItemTemplateContext` members by name (`FormsDataTemplate`, `Item`, ...); `ShellStyles.xaml` does the same for `SearchHandler`.
+- WinUI resolves them through CsWinRT `ICustomPropertyProvider`, which calls `GetType().GetProperty(name)` under an IL2075 suppression, so ILLink sees no use and drops the getters.
+- Neither type has `DynamicallyAccessedMembers`, `DynamicDependency` or a descriptor.
+
+## Fix
+
+Recommended in MAUI: keep the properties, for example `[DynamicDependency(DynamicallyAccessedMemberTypes.PublicProperties, typeof(ItemTemplateContext))]` (and the same for `GroupTemplateContext`) where the templates are applied. App authors can apply the same attributes today: see `Workaround.cs`, shown by the fix legs.
+
+## License
+
+MIT, see `LICENSE`.

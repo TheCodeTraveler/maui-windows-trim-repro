@@ -81,22 +81,22 @@ public class ProbePage : ContentPage
 		Environment.Exit(0);
 	}
 
-	static string Configuration =>
 #if REPRO_TRIM
-		"trim=full"
+	const string Trim = "trim=full";
 #else
-		"trim=none"
+	const string Trim = "trim=none";
 #endif
 #if REPRO_LEGACY
-		+ ";legacy=true"
+	const string Legacy = "legacy=true";
 #else
-		+ ";legacy=false"
+	const string Legacy = "legacy=false";
 #endif
 #if REPRO_WORKAROUND
-		+ ";workaround=true";
+	const string Workaround = "workaround=true";
 #else
-		+ ";workaround=false";
+	const string Workaround = "workaround=false";
 #endif
+	const string Configuration = Trim + ";" + Legacy + ";" + Workaround;
 
 	static string ReadCollectionView2Switch()
 		=> AppContext.TryGetSwitch("Microsoft.Maui.RuntimeFeature.IsWindowsCollectionView2HandlerEnabled", out var enabled)
@@ -119,5 +119,8 @@ public class ProbePage : ContentPage
 
 	static string ToJsonArray(string[] values) => "[" + string.Join(", ", values.Select(static v => $"\"{v}\"")) + "]";
 
-	record Group(string Name, string[] Items) : List<string>(Items);
+	sealed class Group(string name, string[] items) : List<string>(items)
+	{
+		public string Name { get; } = name;
+	}
 }
