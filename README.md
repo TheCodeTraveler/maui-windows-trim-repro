@@ -1,8 +1,8 @@
 # maui-windows-trim-repro
 
-With `PublishTrimmed` on Windows, ILLink removes the property getters of MAUI's `ItemTemplateContext` and `GroupTemplateContext`, which WinUI reads by reflection (`{Binding}`). `CarouselView` and the legacy `CollectionView` then never realize a templated item. No trim warning names either type. The legacy configuration publishes with no warning at all; the default configuration's warnings come from CollectionView2 drag and drop and also appear in the workaround leg (CI asserts both).
+With `PublishTrimmed` on Windows, ILLink removes the property getters of MAUI's `ItemTemplateContext` and `GroupTemplateContext`, which WinUI reads by reflection (`{Binding}`). `CarouselView` and the legacy `CollectionView` then never realize a templated item. No trim warning names either type. The legacy configuration publishes with no warning at all; the default configuration's warnings come from CollectionView2 drag and drop and also appear in the workaround leg (CI asserts that no warning names either type, and that the legacy publish has no IL warning).
 
-CI: (run link added after the first run)
+CI: https://github.com/TheCodeTraveler/maui-windows-trim-repro/actions/runs/47255508472 (green = every configuration behaved as listed)
 Upstream issue: (to be filed)
 
 ## Reproduce
@@ -20,7 +20,7 @@ Expected (and what `-Leg control-legacy`, the same build without trimming, gives
 
 ## Versions
 
-`Microsoft.Maui.Controls` 11.0.10, .NET SDK 11.0.100, `net11.0-windows10.0.19041.0`, unpackaged, self-contained, `win-x64`, `TrimMode=full`, Windows Server 2025 runner. The defect is unchanged on maui `main`.
+`Microsoft.Maui.Controls` 11.0.10, Microsoft.WindowsAppSDK 2.5.1, .NET SDK 11.0.100 (workload set 11.0.100.1), `net11.0-windows10.0.19041.0`, unpackaged, self-contained, `win-x64`, `TrimMode=full`, Windows Server 2025 runner. The defect is unchanged on maui `main`.
 
 ## Legs
 
