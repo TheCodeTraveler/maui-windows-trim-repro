@@ -3,7 +3,7 @@
 With `PublishTrimmed` on Windows, ILLink removes the property getters of MAUI's `ItemTemplateContext` and `GroupTemplateContext`, which WinUI reads by reflection (`{Binding}`). `CarouselView` and the legacy `CollectionView` then never realize a templated item. No trim warning names either type. The legacy configuration publishes with no warning at all; the default configuration's warnings come from CollectionView2 drag and drop and also appear in the workaround leg (CI asserts that no warning names either type, and that the legacy publish has no IL warning).
 
 CI: https://github.com/TheCodeTraveler/maui-windows-trim-repro/actions/runs/47255508472 (green = every configuration behaved as listed)
-Upstream issue: (to be filed)
+Upstream issue: https://github.com/dotnet/maui/issues/41238
 
 ## Reproduce
 
