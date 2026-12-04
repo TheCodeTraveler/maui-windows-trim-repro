@@ -1,6 +1,6 @@
 # maui-windows-trim-repro
 
-With `PublishTrimmed` on Windows, ILLink removes the property getters of MAUI's `ItemTemplateContext` and `GroupTemplateContext`, which WinUI reads by reflection (`{Binding}`). `CarouselView` and the legacy `CollectionView` then never realize a templated item, with no build warning.
+With `PublishTrimmed` on Windows, ILLink removes the property getters of MAUI's `ItemTemplateContext` and `GroupTemplateContext`, which WinUI reads by reflection (`{Binding}`). `CarouselView` and the legacy `CollectionView` then never realize a templated item. The publish log shows no trim warning on the bug legs (CI asserts that).
 
 CI: (run link added after the first run)
 Upstream issue: (to be filed)
@@ -10,14 +10,13 @@ Upstream issue: (to be filed)
 On Windows x64 with the SDK in `global.json` (11.0.100) and `dotnet workload install maui`:
 
 ```powershell
-dotnet publish MauiWindowsTrimRepro.csproj -c Release -p:Trim=true -p:Legacy=true -o artifacts/publish
-$env:REPRO_RESULTS = "$PWD/results.json"
-Start-Process artifacts/publish/MauiWindowsTrimRepro.exe -Wait
-Get-Content results.json
+pwsh scripts/run-leg.ps1 -Leg bug-legacy
 ```
 
+The script deletes old output, publishes, runs the app (120 s timeout) and asserts the result; CI runs the same script for every leg.
+
 Observed: `"carousel": 0`, `"collection": 0`, and `itemTemplateContextProperties` lists only `Item`.
-Expected (and what `-p:Trim=false` gives): items realized, all 7 properties kept.
+Expected (and what `-Leg control-legacy`, the same build without trimming, gives): items realized, all 7 properties kept.
 
 ## Versions
 
@@ -30,8 +29,9 @@ The app shows a `CarouselView`, a `CollectionView` and a grouped `CollectionView
 | Leg | Build | Must show |
 |---|---|---|
 | `control` | no trimming | items realized, 7 + 3 properties kept |
-| `bug-default` | `TrimMode=full`, default handlers | carousel 0 (bug); `CollectionView` realized, because CollectionView2 (the default) binds without reflection |
-| `bug-legacy` | `TrimMode=full`, `UseWindowsCollectionView2Handler=false` | carousel 0 and collection 0 (bug) |
+| `control-legacy` | no trimming, `UseWindowsCollectionView2Handler=false` | items realized, 7 + 3 properties kept |
+| `bug-default` | `TrimMode=full`, default handlers | carousel 0; `Item` kept, `FormsDataTemplate`, `Container`, `MauiContext` removed; `CollectionView` realized, because CollectionView2 (the default) binds without reflection |
+| `bug-legacy` | `TrimMode=full`, `UseWindowsCollectionView2Handler=false` | carousel, collection and grouped 0; `Item` kept, `FormsDataTemplate`, `Container`, `MauiContext` and `GroupTemplateContext.Items` removed |
 | `fix-default`, `fix-legacy` | as the bug legs, plus `Workaround.cs` | items realized, all properties kept |
 
 CarouselView always uses the legacy handler on Windows, so it fails in the default MAUI 11 configuration. The workflow is green only when both bug legs show the bug and the control and fix legs are clean; each leg's job summary table lists expected against observed. `TrimMode=partial` is not tested.

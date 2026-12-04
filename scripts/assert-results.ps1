@@ -2,7 +2,8 @@
 # summary and exits 1 on any mismatch. A missing file or "ran": false fails, so a leg cannot pass without running.
 param(
     [Parameter(Mandatory)][string]$Leg,
-    [Parameter(Mandatory)][string]$Results
+    [Parameter(Mandatory)][string]$Results,
+    [string]$PublishLog
 )
 
 $ErrorActionPreference = 'Stop'
@@ -11,6 +12,7 @@ $itemProperties = 'Container', 'FormsDataTemplate', 'Item', 'ItemHeight', 'ItemS
 $groupProperties = 'FooterItemTemplateContext', 'HeaderItemTemplateContext', 'Items'
 
 $legs = @{
+    'control-legacy' = @{ Config = 'trim=none;legacy=true;workaround=false'; Describe = 'No trimming, legacy CollectionView handler'; Switch = 'False' }
     'control'        = @{ Config = 'trim=none;legacy=false;workaround=false'; Describe = 'No trimming'; Switch = 'unset' }
     'bug-default'    = @{ Config = 'trim=full;legacy=false;workaround=false'; Describe = 'TrimMode=full, default handlers (CarouselView is always the legacy handler)'; Switch = 'unset' }
     'bug-legacy'     = @{ Config = 'trim=full;legacy=true;workaround=false'; Describe = 'TrimMode=full, legacy CollectionView handler'; Switch = 'False' }
@@ -38,29 +40,47 @@ else {
     $itemKept = @($r.itemTemplateContextProperties)
     $groupKept = @($r.groupTemplateContextProperties)
 
+    $keptBySetEquality = {
+        param([string[]]$Expected, [string[]]$Observed)
+        $null -eq (Compare-Object $Expected $Observed -CaseSensitive)
+    }
+    $bugItemSignature = @($itemKept -contains 'Item') -and -not ($itemKept | Where-Object { $_ -in 'FormsDataTemplate', 'Container', 'MauiContext', '<type removed>' })
+    $bugItemExpected = 'Item kept; FormsDataTemplate, Container and MauiContext removed'
+
     switch ($Leg) {
-        { $_ -in 'control', 'fix-default', 'fix-legacy' } {
-            Check 'ItemTemplateContext properties kept' ($itemProperties -join ', ') ($itemKept -join ', ') ($itemKept.Count -eq $itemProperties.Count)
-            Check 'GroupTemplateContext properties kept' ($groupProperties -join ', ') ($groupKept -join ', ') ($groupKept.Count -eq $groupProperties.Count)
+        { $_ -in 'control', 'control-legacy', 'fix-default', 'fix-legacy' } {
+            Check 'ItemTemplateContext properties kept' ($itemProperties -join ', ') ($itemKept -join ', ') (& $keptBySetEquality $itemProperties $itemKept)
+            Check 'GroupTemplateContext properties kept' ($groupProperties -join ', ') ($groupKept -join ', ') (& $keptBySetEquality $groupProperties $groupKept)
             Check 'CarouselView items realized' '> 0' "$($r.carousel)" ($r.carousel -gt 0)
             Check 'CollectionView items realized' '> 0' "$($r.collection)" ($r.collection -gt 0)
-            if ($Leg -eq 'fix-legacy' -or $Leg -eq 'control') {
+            if ($Leg -in 'fix-legacy', 'control', 'control-legacy') {
                 Check 'Grouped CollectionView items realized' '> 0' "$($r.grouped)" ($r.grouped -gt 0)
             }
         }
         'bug-default' {
-            Check 'ItemTemplateContext properties kept' 'fewer than 7 (trimmed)' ($itemKept -join ', ') ($itemKept.Count -lt $itemProperties.Count)
+            Check 'ItemTemplateContext properties kept' $bugItemExpected ($itemKept -join ', ') $bugItemSignature
             Check 'CarouselView items realized' '0 (bug)' "$($r.carousel)" ($r.carousel -eq 0)
             Check 'CollectionView items realized (CollectionView2 does not bind by reflection)' '> 0' "$($r.collection)" ($r.collection -gt 0)
         }
         'bug-legacy' {
-            Check 'ItemTemplateContext properties kept' 'fewer than 7 (trimmed)' ($itemKept -join ', ') ($itemKept.Count -lt $itemProperties.Count)
+            Check 'ItemTemplateContext properties kept' $bugItemExpected ($itemKept -join ', ') $bugItemSignature
+            Check 'GroupTemplateContext.Items kept' 'removed' ($groupKept -join ', ') (($groupKept -notcontains 'Items') -and ($groupKept -notcontains '<type removed>'))
             Check 'CarouselView items realized' '0 (bug)' "$($r.carousel)" ($r.carousel -eq 0)
             Check 'CollectionView items realized' '0 (bug)' "$($r.collection)" ($r.collection -eq 0)
+            Check 'Grouped CollectionView items realized' '0 (bug)' "$($r.grouped)" ($r.grouped -eq 0)
         }
     }
-    # Informational: the grouped view is not asserted on the bug legs, but its count is recorded.
-    Write-Host "Grouped CollectionView items realized (informational): $($r.grouped)"
+
+    if ($Leg -like 'bug-*') {
+        if ($PublishLog -and (Test-Path $PublishLog)) {
+            $trimWarnings = @(Select-String -Path $PublishLog -Pattern 'warning IL\d+' | ForEach-Object { $_.Line.Trim() } | Sort-Object -Unique)
+            Check 'trim warnings in the publish log (warning ILnnnn)' '0' "$($trimWarnings.Count)" ($trimWarnings.Count -eq 0)
+            $trimWarnings | Select-Object -First 20 | ForEach-Object { Write-Host "  $_" }
+        }
+        else {
+            Check 'publish log present' 'exists' 'missing' $false
+        }
+    }
 }
 
 $passed = -not ($rows | Where-Object { -not $_.Ok })

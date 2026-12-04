@@ -1,11 +1,12 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 using System.Text;
 using Microsoft.Maui.Controls;
 
 namespace MauiWindowsTrimRepro;
 
-// Each view's ItemTemplate counts how often it is invoked. WinUI invokes it only after it has read the
-// template context's properties, so a count of zero means the item was never realized.
+// MAUI creates an item only after WinUI's {Binding}s have set all four properties it needs, so a count of 0
+// means the bindings failed.
 public class ProbePage : ContentPage
 {
 	static readonly string[] Items = ["one", "two", "three"];
@@ -105,6 +106,8 @@ public class ProbePage : ContentPage
 
 	// The name is assembled at run time so ILLink cannot see which type is read and root its properties;
 	// reflecting over typeof(...) would hide the bug.
+	[UnconditionalSuppressMessage("Trimming", "IL2057", Justification = "The probe hides the type from ILLink on purpose; rooting it would hide the bug.")]
+	[UnconditionalSuppressMessage("Trimming", "IL2075", Justification = "The probe hides the type from ILLink on purpose; rooting it would hide the bug.")]
 	static string[] ReadPropertyNames(string typeName)
 	{
 		var fullName = string.Join(".", new[] { "Microsoft", "Maui", "Controls", "Platform", typeName }) + ", Microsoft.Maui.Controls";
@@ -114,7 +117,7 @@ public class ProbePage : ContentPage
 			return ["<type removed>"];
 		}
 
-		return type.GetProperties(BindingFlags.Public | BindingFlags.Instance).Select(static p => p.Name).Order().ToArray();
+		return type.GetProperties(BindingFlags.Public | BindingFlags.Instance).Select(static p => p.Name).Order(StringComparer.Ordinal).ToArray();
 	}
 
 	static string ToJsonArray(string[] values) => "[" + string.Join(", ", values.Select(static v => $"\"{v}\"")) + "]";
