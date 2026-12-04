@@ -13,7 +13,7 @@ On Windows x64 with the SDK in `global.json` (11.0.100) and `dotnet workload ins
 pwsh scripts/run-leg.ps1 -Leg bug-legacy
 ```
 
-The script deletes old output, publishes, runs the app (120 s timeout) and asserts the result; CI runs the same script for every leg.
+The script deletes old output, publishes, runs the app (120 s timeout) and asserts the result. CI runs the same script once per phase (`-Phase Build`, `Run`, `Assert`) and logs the SDK, workload and assembly versions it used.
 
 Observed: `"carousel": 0`, `"collection": 0`, and `itemTemplateContextProperties` lists only `Item`.
 Expected (and what `-Leg control-legacy`, the same build without trimming, gives): items realized, all 7 properties kept.
