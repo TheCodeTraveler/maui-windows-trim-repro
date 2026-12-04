@@ -1,6 +1,6 @@
 # maui-windows-trim-repro
 
-With `PublishTrimmed` on Windows, ILLink removes the property getters of MAUI's `ItemTemplateContext` and `GroupTemplateContext`, which WinUI reads by reflection (`{Binding}`). `CarouselView` and the legacy `CollectionView` then never realize a templated item. The publish log shows no trim warning on the bug legs (CI asserts that).
+With `PublishTrimmed` on Windows, ILLink removes the property getters of MAUI's `ItemTemplateContext` and `GroupTemplateContext`, which WinUI reads by reflection (`{Binding}`). `CarouselView` and the legacy `CollectionView` then never realize a templated item. No trim warning names either type. The legacy configuration publishes with no warning at all; the default configuration's warnings come from CollectionView2 drag and drop and also appear in the workaround leg (CI asserts both).
 
 CI: (run link added after the first run)
 Upstream issue: (to be filed)
@@ -15,7 +15,7 @@ pwsh scripts/run-leg.ps1 -Leg bug-legacy
 
 The script deletes old output, publishes, runs the app (120 s timeout) and asserts the result. CI runs the same script once per phase (`-Phase Build`, `Run`, `Assert`) and logs the SDK, workload and assembly versions it used.
 
-Observed: `"carousel": 0`, `"collection": 0`, and `itemTemplateContextProperties` lists only `Item`.
+Observed (CarouselView loops, so 3 items give 8 templates when working): `"carousel": 0`, `"collection": 0`, and `itemTemplateContextProperties` lists only `Item`.
 Expected (and what `-Leg control-legacy`, the same build without trimming, gives): items realized, all 7 properties kept.
 
 ## Versions

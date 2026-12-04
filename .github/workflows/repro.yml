@@ -67,12 +67,13 @@ jobs:
     name: All legs as expected
     needs: leg
     if: always()
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     steps:
       - name: Assert every leg passed
         run: |
           if [ "${{ needs.leg.result }}" != "success" ]; then
             echo "::error::At least one leg was not as expected (${{ needs.leg.result }})."
+            echo "::error::At least one leg was not as expected (${{ needs.leg.result }})." >> "$GITHUB_STEP_SUMMARY"
             exit 1
           fi
           echo "Every bug leg showed the bug; every control and fix leg was clean." >> "$GITHUB_STEP_SUMMARY"

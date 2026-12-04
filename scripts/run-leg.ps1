@@ -41,6 +41,16 @@ if ($runsBuild) {
         if ($file) { $lines += "| $name | $($file.VersionInfo.FileVersion) | $($file.Length) |" }
         else { $lines += "| $name | not found | |" }
     }
+    $coreLib = Get-Item (Join-Path $publishDirectory 'System.Private.CoreLib.dll') -ErrorAction SilentlyContinue
+    $lines += "| System.Private.CoreLib.dll | $(if ($coreLib) { $coreLib.VersionInfo.FileVersion } else { 'not found' }) | $(if ($coreLib) { $coreLib.Length }) |"
+    $assets = Join-Path $root 'obj/project.assets.json'
+    if (Test-Path $assets) {
+        $libraries = (Get-Content $assets -Raw | ConvertFrom-Json).libraries.PSObject.Properties.Name
+        $lines += '', 'Resolved packages:', ''
+        foreach ($package in 'Microsoft.WindowsAppSDK/', 'Microsoft.Maui.Controls/') {
+            foreach ($match in @($libraries | Where-Object { $_.StartsWith($package, [System.StringComparison]::OrdinalIgnoreCase) })) { $lines += "- $match" }
+        }
+    }
     $lines | Write-Host
     if ($env:GITHUB_STEP_SUMMARY) { $lines + '' | Add-Content -Path $env:GITHUB_STEP_SUMMARY }
 }

@@ -24,6 +24,7 @@
   <PropertyGroup Condition="'$(Trim)' == 'true'">
     <PublishTrimmed>true</PublishTrimmed>
     <TrimMode>full</TrimMode>
+    <TrimmerSingleWarn>false</TrimmerSingleWarn>
     <DefineConstants>$(DefineConstants);REPRO_TRIM</DefineConstants>
   </PropertyGroup>
   <PropertyGroup Condition="'$(Legacy)' == 'true'">
